@@ -40,6 +40,21 @@ export type SmsResult = {
   raw?: string;
 };
 
+// Safely handles JSON API responses without using any.
+type JsonObject = Record<string, unknown>;
+
+function asObject(value: unknown): JsonObject {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  ) {
+    return value as JsonObject;
+  }
+
+  return {};
+}
+
 function getAuthHeaders(apiKey: string) {
   return {
     Authorization: `Basic ${btoa(`${apiKey}:`)}`,
@@ -103,9 +118,10 @@ export async function sendSms(
 
     const raw = await res.text();
 
-    let data: any;
+    let data: JsonObject;
+
     try {
-      data = JSON.parse(raw);
+      data = asObject(JSON.parse(raw));
     } catch {
       return {
         status: "failed",
@@ -115,11 +131,13 @@ export async function sendSms(
     }
 
     if (!res.ok) {
+      const messageData = asObject(data.message);
+
       const details =
-        data?.message?.fail_reason ??
-        data?.message?.error ??
-        data?.error ??
-        data?.message;
+        messageData.fail_reason ??
+        messageData.error ??
+        data.error ??
+        data.message;
 
       return {
         status: "failed",
@@ -129,9 +147,13 @@ export async function sendSms(
     }
 
     // UniSMS returns the message details under data.message.
-    const item = data?.message ?? data?.data?.message ?? data?.data;
+    const nestedData = asObject(data.data);
 
-    if (!item) {
+    const item = asObject(
+      data.message ?? nestedData.message ?? data.data,
+    );
+
+    if (Object.keys(item).length === 0) {
       return {
         status: "failed",
         error: "UniSMS returned an unexpected response.",
@@ -146,7 +168,10 @@ export async function sendSms(
 
     if (providerStatus === "sent") {
       status = "sent";
-    } else if (providerStatus === "pending" || providerStatus === "retrying") {
+    } else if (
+      providerStatus === "pending" ||
+      providerStatus === "retrying"
+    ) {
       status = "queued";
     } else if (providerStatus === "failed") {
       status = "failed";
@@ -168,7 +193,6 @@ export async function sendSms(
           : undefined,
       raw: raw.slice(0, 500),
     };
-    
   } catch (e) {
     return {
       status: "failed",
@@ -202,9 +226,10 @@ export async function fetchDeliveryStatus(
 
     const raw = await res.text();
 
-    let data: any;
+    let data: JsonObject;
+
     try {
-      data = JSON.parse(raw);
+      data = asObject(JSON.parse(raw));
     } catch {
       return { status: null, raw: raw.slice(0, 500) };
     }
@@ -213,13 +238,18 @@ export async function fetchDeliveryStatus(
       return { status: null, raw: raw.slice(0, 500) };
     }
 
-    const item = data?.message ?? data?.data?.message ?? data?.data;
+    const nestedData = asObject(data.data);
+
+    const item = asObject(
+      data.message ?? nestedData.message ?? data.data,
+    );
 
     return {
-      status: item?.status ? String(item.status).toLowerCase() : null,
+      status: item.status
+        ? String(item.status).toLowerCase()
+        : null,
       raw: raw.slice(0, 500),
     };
-    
   } catch (e) {
     return {
       status: null,

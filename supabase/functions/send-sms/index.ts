@@ -152,7 +152,7 @@ Deno.serve(async (req) => {
             .single();
           if (c) recipients = [c];
         }
-        message = `EcoTrack: You have been assigned to address missed pickup report ${r.report_no} in ${r.collection_zones.zone_name}.`;
+        message = `EcoTrack: You have been assigned to address missed pickup report ${r.report_no} in ${r.collection_zones?.[0]?.zone_name ?? "your zone"}.`;
       } else {
         return json({ error: "Unknown event type" }, 400);
       }
